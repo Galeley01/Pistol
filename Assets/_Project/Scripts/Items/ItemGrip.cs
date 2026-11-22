@@ -39,6 +39,7 @@ namespace Pistol.Items
         float liveBlend;           // 1 = left hand in the live-fingers pose (debug)
         bool liveWanted;
         Quaternion liveWrist = Quaternion.identity;   // camera space, anatomical
+        bool liveHeadRelative;
         Vector3 liveOffset;                           // camera space, meters
         float liveWristWeight;
         Transform liveCamera;
@@ -74,11 +75,12 @@ namespace Pistol.Items
         public void SetLeftHandLive(bool live) => liveWanted = live;
 
         // The tracked wrist for the live pose: rotation and offset in the camera's space, weight 0..1
-        public void SetLeftHandLiveWrist(Transform camera, Quaternion wrist, Vector3 offset, float weight)
+        public void SetLeftHandLiveWrist(Transform camera, Quaternion wrist, Vector3 offset, float weight, bool headRelative = false)
         {
             liveCamera = camera;
             liveWrist = wrist;
             liveOffset = offset;
+            liveHeadRelative = headRelative;
             liveWristWeight = Mathf.Clamp01(weight);
         }
         public bool LeftHandLive => liveBlend > 0f;
@@ -143,10 +145,16 @@ namespace Pistol.Items
                 if (liveCamera != null && liveWristWeight > 0f)
                 {
                     Vector3 move = liveCamera.rotation * liveOffset;
-                    if (parent != null) move = parent.InverseTransformVector(move);
+                    Vector3 target;
+                    if (liveHeadRelative)
+                    {
+                        target = liveCamera.position + move;
+                        if (parent != null) target = parent.InverseTransformPoint(target);
+                    }
+                    else target = livePos + (parent != null ? parent.InverseTransformVector(move) : move);
                     Quaternion rot = liveCamera.rotation * liveWrist;
                     if (parent != null) rot = Quaternion.Inverse(parent.rotation) * rot;
-                    livePos += move * liveWristWeight;
+                    livePos = Vector3.Lerp(livePos, target, liveWristWeight);
                     liveRot = Quaternion.Slerp(liveRot, rot, liveWristWeight);
                 }
                 rig.LeftHandGrip.localPosition = Vector3.Lerp(rig.LeftHandGrip.localPosition, livePos, l) + liveArc;

@@ -44,6 +44,11 @@ namespace Pistol.Arms
         {
             public Hand hand;
             public float[] angles = new float[LiveHandReceiver.AngleCount];
+            public readonly Vector3[] directions = new Vector3[LiveHandReceiver.Hand.BoneCount];
+            public bool usesBones;
+            public int contactFinger;
+            public float contactWeight;
+            public bool headRelative;
             public float blend;
             public bool hasPlacement;
             public Quaternion wrist = Quaternion.identity;   // anatomical hand (Z fingers, Y palm) in camera space
@@ -63,11 +68,12 @@ namespace Pistol.Arms
 
         // The live wrist of a hand: anatomical rotation (Z fingers, Y palm) and offset in camera space,
         // with a 0..1 weight that fades in and out with tracking
-        public bool Placement(bool rightSide, out Quaternion wrist, out Vector3 offset, out float weight)
+        public bool Placement(bool rightSide, out Quaternion wrist, out Vector3 offset, out bool headRelative, out float weight)
         {
             var side = rightSide ? right : left;
             wrist = side.wrist;
             offset = side.offset;
+            headRelative = side.headRelative;
             weight = side.hasPlacement ? side.placementBlend : 0f;
             return weight > 0f;
         }
@@ -96,18 +102,34 @@ namespace Pistol.Arms
                 // Ready values from the tool; only interpolated here to cover the gap between packets
                 Vector3 fingers = new Vector3(msg.viewFingers[0], msg.viewFingers[1], msg.viewFingers[2]);
                 Vector3 back = new Vector3(msg.viewBack[0], msg.viewBack[1], msg.viewBack[2]);
-                Vector3 offset = new Vector3(msg.offset[0], msg.offset[1], msg.offset[2]);
+                var position = msg.HasHeadPosition ? msg.headPosition : msg.offset;
+                Vector3 offset = new Vector3(position[0], position[1], position[2]);
                 // Parallel or zero directions give no rotation: keep the last one
                 if (Vector3.Cross(fingers, back).sqrMagnitude > 1e-6f)
                 {
                     Quaternion wrist = Quaternion.LookRotation(fingers, -back);
                     bool first = !side.hasPlacement || side.placementBlend <= fade;
                     side.wrist = first ? wrist : Quaternion.Slerp(side.wrist, wrist, k);
-                    side.offset = first ? offset : Vector3.Lerp(side.offset, offset, k);
+                    side.offset = first || side.headRelative != msg.HasHeadPosition ? offset : Vector3.Lerp(side.offset, offset, k);
+                    side.headRelative = msg.HasHeadPosition;
                     side.hasPlacement = true;
                 }
             }
             float step = settings.maxSpeed * dt;
+            appeared |= side.usesBones != msg.UsesBones;
+            side.usesBones = msg.UsesBones;
+            if (side.usesBones)
+            {
+                side.contactFinger = msg.ContactFinger(out side.contactWeight);
+                for (int i = 0; i < side.directions.Length; i++)
+                {
+                    int j = 3 * i;
+                    var target = new Vector3(msg.bones[j], msg.bones[j + 1], msg.bones[j + 2]).normalized;
+                    side.directions[i] = appeared ? target : Vector3.RotateTowards(side.directions[i],
+                        Vector3.Slerp(side.directions[i], target, k), step * Mathf.Deg2Rad, 0f);
+                }
+                return;
+            }
             for (int i = 0; i < LiveHandReceiver.AngleCount; i++)
             {
                 float target = Clamp(i, msg.angles[i]);
@@ -135,7 +157,7 @@ namespace Pistol.Arms
             if (side.hand == null || side.blend <= 0f) return;
             float w = side.blend * Mathf.Clamp01(settings.weight);
             if (w <= 0f) return;
-            side.hand.Pose(side.angles, w);
+            side.hand.Pose(side, w);
         }
 
         // ---------- One hand of the skin ----------
@@ -147,6 +169,7 @@ namespace Pistol.Arms
             readonly Quaternion[][] rest = new Quaternion[5][];
             readonly Quaternion[][] grip = new Quaternion[5][];
             Vector3 axisX, axisY, axisZ;                          // in the hand bone's space
+            FingerPinch pinch;
             float flexSign;
 
             public static Hand Build(Transform handBone, bool rightSide, IReadOnlyList<ArmsRig.FingerJoint> joints)
@@ -177,6 +200,7 @@ namespace Pistol.Arms
                 h.axisY = inv * y;
                 h.axisZ = inv * z;
                 h.flexSign = Vector3.Dot(Vector3.Cross(x, z), -y) >= 0f ? 1f : -1f;
+                h.pinch = new FingerPinch(h.chains, handBone, x, y, h.flexSign);
                 return h;
             }
 
@@ -187,7 +211,7 @@ namespace Pistol.Arms
             }
 
             // Turns the fingers to the angles and blends the result with the current (grip) pose
-            public void Pose(float[] a, float weight)
+            public void Pose(Side side, float weight)
             {
                 for (int f = 0; f < 5; f++)
                     for (int j = 0; j < 3; j++) grip[f][j] = chains[f][j].localRotation;
@@ -195,6 +219,27 @@ namespace Pistol.Arms
 
                 Vector3 x = hand.rotation * axisX, y = hand.rotation * axisY, z = hand.rotation * axisZ;
 
+                if (side.usesBones)
+                {
+                    Vector3 World(Vector3 dir) => dir.x * x + dir.y * y + dir.z * z;
+                    for (int f = 0; f < chains.Length; f++)
+                    {
+                        int i = 3 * f;
+                        Point(f, World(side.directions[i]), World(side.directions[i + 1]), World(side.directions[i + 2]));
+                    }
+                    if (side.contactFinger > 0)
+                        pinch.Apply(side.contactFinger, side.contactWeight, x, y, z);
+                }
+                else ApplyAngles(side.angles, x, y, z);
+
+                if (weight < 1f)
+                    for (int f = 0; f < 5; f++)
+                        for (int j = 0; j < 3; j++)
+                            chains[f][j].localRotation = Quaternion.Slerp(grip[f][j], chains[f][j].localRotation, weight);
+            }
+
+            void ApplyAngles(float[] a, Vector3 x, Vector3 y, Vector3 z)
+            {
                 // Thumb: base direction, then two flexions toward the palm and the little finger
                 {
                     float c = a[0] * Mathf.Deg2Rad, w = a[1] * Mathf.Deg2Rad;
@@ -214,11 +259,6 @@ namespace Pistol.Arms
                     Vector3 d3 = Rotate(d2, flexSign * Perp(x, d2).normalized, a[4 * f + 2]);
                     Point(f, d1, d2, d3);
                 }
-
-                if (weight < 1f)
-                    for (int f = 0; f < 5; f++)
-                        for (int j = 0; j < 3; j++)
-                            chains[f][j].localRotation = Quaternion.Slerp(grip[f][j], chains[f][j].localRotation, weight);
             }
 
             void Point(int f, Vector3 d1, Vector3 d2, Vector3 d3)

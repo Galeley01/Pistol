@@ -17,7 +17,7 @@ namespace Pistol.Arms
     [DefaultExecutionOrder(-90)]
     public class LiveHandReceiver : MonoBehaviour
     {
-        // Packet format (protocol 2 and 3): only the fields used here
+        // Packet format (protocols 2 through 4): only the fields used here
         [Serializable]
         public class Packet
         {
@@ -31,12 +31,49 @@ namespace Pistol.Arms
         {
             public string side;        // "Left" / "Right": the person's own hand
             public float[] angles;     // 20 angles, degrees: thumb (across, away, mcp, ip), then mcp, pip, dip, spread of index..pinky
+            public float[] bones;
+            public float[] pinch;
+            public float[] headPosition;
+            [NonSerialized] public int protocolVersion;
             public bool calibrated;
             public float[] viewFingers;  // protocol 3: fingers direction as the person sees their hand (x right, y up, z forward)
             public float[] viewBack;     // protocol 3: back-of-hand direction, same axes
             public float[] offset;       // protocol 3: meters the hand moved since its reference, same axes
-            public bool Valid => Finite(angles, AngleCount);
-            public bool HasPlacement => Finite(viewFingers, 3) && Finite(viewBack, 3) && Finite(offset, 3);
+            public const int BoneCount = 15;
+            public bool UsesBones => protocolVersion == 4;
+            public bool Valid => UsesBones ? HasBones : Finite(angles, AngleCount);
+            public bool HasHeadPosition => Finite(headPosition, 3);
+            public bool HasPlacement => Finite(viewFingers, 3) && Finite(viewBack, 3) && (HasHeadPosition || Finite(offset, 3));
+
+            internal int ContactFinger(out float weight)
+            {
+                weight = 0f;
+                if (!Finite(pinch, 4)) return 0;
+                int finger = 0;
+                for (int i = 0; i < pinch.Length; i++)
+                {
+                    if (pinch[i] < 0f || pinch[i] > 1f) { weight = 0f; return 0; }
+                    if (pinch[i] <= weight) continue;
+                    weight = pinch[i];
+                    finger = i + 1;
+                }
+                return finger;
+            }
+
+            public bool HasBones
+            {
+                get
+                {
+                    if (!Finite(bones, BoneCount * 3)) return false;
+                    for (int i = 0; i < bones.Length; i += 3)
+                    {
+                        float x = bones[i], y = bones[i + 1], z = bones[i + 2];
+                        float squaredLength = x * x + y * y + z * z;
+                        if (squaredLength < 0.99f || squaredLength > 1.01f) return false;
+                    }
+                    return true;
+                }
+            }
 
             static bool Finite(float[] values, int length)
             {
@@ -156,11 +193,13 @@ namespace Pistol.Arms
             Packet packet;
             try { packet = JsonUtility.FromJson<Packet>(Encoding.UTF8.GetString(data)); }
             catch (Exception) { return; }
-            if (packet?.hands == null || packet.v < 2) return;
+            if (packet?.hands == null || packet.v < 2 || packet.v > 4) return;
             float now = Time.unscaledTime;
             foreach (var h in packet.hands)
             {
-                if (h == null || !h.Valid) continue;
+                if (h == null) continue;
+                h.protocolVersion = packet.v;
+                if (!h.Valid) continue;
                 if (h.side == "Right") { right = h; rightSeen = now; }
                 else if (h.side == "Left") { left = h; leftSeen = now; }
             }
