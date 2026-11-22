@@ -14,16 +14,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   rotationSpace: 1
   right:
-    wristPosition: {x: 0.036, y: -0.049, z: -0.094}
+    wristPosition: {x: 0.036, y: -0.033, z: -0.094}
     wristRotation: {x: 0.37564233, y: -0.44622803, z: 69.781845}
     elbowHint: {x: -0.1, y: -1, z: -0.79}
     thumb: -4.5
-    index: 0.6
+    index: -6.4
     middle: 65
-    ring: 70
-    pinky: 75
+    ring: 70.5
+    pinky: 54.2
   left:
-    wristPosition: {x: -0.049, y: -0.022, z: -0.096}
+    wristPosition: {x: -0.049, y: -0.006, z: -0.096}
     wristRotation: {x: 15.719664, y: -0.07757568, z: -91.42612}
     elbowHint: {x: -0.05, y: -0.72, z: -0.25}
     thumb: -10.7
@@ -37,4 +37,8 @@ MonoBehaviour:
   leftAwayFingerCurl: 15
   leftHandMoveTime: 0.45
   leftHandArc: 0.06
+  leftLivePosition: {x: -0.22, y: 0.03, z: 0.04}
+  leftLiveRotationOffset: {x: 0, y: 0, z: 0}
+  leftLiveElbowHint: {x: -0.45, y: -0.4, z: -0.2}
+  leftLiveMoveTime: 0.8
   leftPalmCenter: {x: 0, y: 0.02, z: 0.045}

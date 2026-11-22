@@ -55,6 +55,13 @@ namespace Pistol.Arms
         [BoxGroup("Модель"), Tooltip("Где корень рук относительно камеры, м")]
         public Vector3 rootLocalPosition = new Vector3(0f, -0.28f, -0.08f);
 
+        [BoxGroup("Размер кистей"), Range(0.6f, 1.2f)]
+        [Tooltip("Масштаб кистей с пальцами (1 — как в модели). Длина рук не меняется. Кисть взрослого мужчины от запястья до кончика среднего пальца ~19 см. Можно крутить в Play")]
+        public float handScale = 1f;
+        [BoxGroup("Размер кистей")]
+        [Tooltip("Вокруг какой точки кисть уменьшается, чтобы хват не съезжал: м от запястья в осях кисти (Z — к пальцам, Y — куда смотрит ладонь). Обычно центр ладони, как «Left Palm Center» в профиле хвата")]
+        public Vector3 handScalePivot = new Vector3(0f, 0.02f, 0.045f);
+
         [BoxGroup("Поправка сгиба пальцев (этот скин)")]
         [Tooltip("Добавляется к сгибу из профиля хвата, градусы на сустав. Нужна, если пальцы этой модели в файле уже согнуты (минус) или прямее обычного (плюс). Можно крутить в Play")]
         public FingerCurlOffsets rightFingerOffsets = new FingerCurlOffsets();

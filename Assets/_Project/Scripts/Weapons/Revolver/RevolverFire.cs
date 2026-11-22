@@ -15,7 +15,8 @@ namespace Pistol.Weapons.Revolver
     // Reload (R) = open / close the cylinder. While it is open the weapon can't aim and the left hand lets go.
     // Closing: with RevolverClose on the revolver a close motion plays (swing, palm push...) and snaps the crane
     // shut in its own phase; shooting and aiming come back only at the latch.
-    // OnShot / OnSpinStart / OnCylinderClosed are called from the animations (Animation Events).
+    // Spinning the open cylinder: RevolverSpin (the left palm, a random number of chambers, its sound).
+    // OnShot / OnCylinderClosed are called from the animations (Animation Events).
     [RequireComponent(typeof(Animator))]
     [RequireComponent(typeof(HeldItem))]
     public class RevolverFire : MonoBehaviour, IItemContextUser
@@ -32,7 +33,7 @@ namespace Pistol.Weapons.Revolver
         // The crane latched shut (Animation Event in the close clip)
         public event System.Action CylinderLatched;
         // Cylinder is open and still (not opening, not spinning): it can be inspected
-        public bool IsOpenIdle => isOpen && animator != null && InState(Hash.OpenIdleState);
+        public bool IsOpenIdle => isOpen && animator != null && InState(Hash.OpenIdleState) && (spinner == null || !spinner.IsBusy);
 
         Animator animator;
         HeldItem held;
@@ -45,6 +46,7 @@ namespace Pistol.Weapons.Revolver
         RevolverShooter shooter;
         readonly System.Collections.Generic.HashSet<int> animParams = new System.Collections.Generic.HashSet<int>();
         RevolverClose closer;
+        RevolverSpin spinner;
         bool isOpen, closing;
         float nextShotTime;
         float closeSpeedOverride;    // > 0 while a close motion plays the close clip faster
@@ -61,6 +63,8 @@ namespace Pistol.Weapons.Revolver
             cylinder = GetComponent<RevolverCylinder>();
             shooter = GetComponent<RevolverShooter>();
             closer = GetComponent<RevolverClose>();
+            spinner = GetComponent<RevolverSpin>();
+            if (spinner == null) Debug.LogWarning("RevolverFire: no RevolverSpin on the revolver, LMB with the cylinder open does nothing.", this);
             latchClipTime = FindLatchTime();
             held = GetComponent<HeldItem>();
             held.UseRequested += OnUse;
@@ -84,7 +88,6 @@ namespace Pistol.Weapons.Revolver
             SetSpeed(Hash.FireSpeed, FireSpeed);
             SetSpeed(Hash.OpenSpeed, s != null ? s.openSpeed : 1f);
             SetSpeed(Hash.CloseSpeed, closeSpeedOverride > 0f ? closeSpeedOverride : (s != null ? s.closeSpeed : 1f));
-            SetSpeed(Hash.SpinSpeed, s != null ? s.spinSpeed : 1f);
         }
 
         void SetSpeed(int param, float value)
@@ -174,9 +177,10 @@ namespace Pistol.Weapons.Revolver
             closeClip.SampleAnimation(gameObject, Mathf.Min(clipTime, closeClip.length));
         }
 
+        // LMB with the cylinder open: the left palm spins it (RevolverSpin), a random number of chambers
         public void Spin()
         {
-            if (isOpen && InState(Hash.OpenIdleState)) animator.SetTrigger(Hash.Spin);
+            if (isOpen && InState(Hash.OpenIdleState) && spinner != null) spinner.Begin();
         }
 
         bool InState(int stateHash) => animator.GetCurrentAnimatorStateInfo(0).shortNameHash == stateHash && !animator.IsInTransition(0);
@@ -207,11 +211,8 @@ namespace Pistol.Weapons.Revolver
             // Flash, sound and recoil are handled by RevolverFeedback (subscribed to CylinderModel.Fired)
         }
 
-        public void OnSpinStart()
-        {
-            if (LogEvents) Debug.Log("Cylinder spun");
-            // TODO: cylinder ratchet sound
-        }
+        // Kept for old Spin clips that still carry this event; the spin itself is RevolverSpin now
+        public void OnSpinStart() { }
 
         public void OnCylinderClosed()
         {

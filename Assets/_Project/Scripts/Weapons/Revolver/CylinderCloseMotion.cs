@@ -55,7 +55,9 @@ namespace Pistol.Weapons.Revolver
         public float palmFingerCurl = 8f;
 
         // Anatomical hand rotation in weapon space: the palm faces palmFacing exactly, the fingers go as close to fingersPointing as they can
-        public Quaternion PalmRotation()
+        public Quaternion PalmRotation() => PalmRotation(palmFacing, fingersPointing, palmRoll);
+
+        public static Quaternion PalmRotation(Vector3 palmFacing, Vector3 fingersPointing, float palmRoll)
         {
             Vector3 palm = palmFacing.sqrMagnitude > 1e-6f ? palmFacing.normalized : Vector3.right;
             Vector3 fingers = Vector3.ProjectOnPlane(fingersPointing, palm);

@@ -22,6 +22,20 @@ namespace Pistol.Weapons
 
         [BoxGroup("Положение оружия")]
         [Vector3Slider(Vector3SliderAttribute.Kind.Position, 0.5f),
+         Tooltip("Сдвиг обычного положения (от бедра), м: Z минус — ближе к камере. В прицеле не действует: прицел на прежнем месте")]
+        public Vector3 hipOffset = Vector3.zero;
+
+        [BoxGroup("Положение оружия")]
+        [Vector3Slider(Vector3SliderAttribute.Kind.Position, 0.5f),
+         Tooltip("Сдвиг, пока из оружия нельзя целиться (у револьвера — барабан открыт, осмотр и закрытие до щелчка), м: Z минус — ближе к камере. Вместо обычного сдвига")]
+        public Vector3 openHipOffset = Vector3.zero;
+
+        [BoxGroup("Положение оружия"), Range(0.05f, 1f),
+         Tooltip("За сколько секунд оружие переходит с обычного сдвига на сдвиг с открытым барабаном и обратно (после щелчка закрытия)")]
+        public float hipOffsetBlendTime = 0.3f;
+
+        [BoxGroup("Положение оружия")]
+        [Vector3Slider(Vector3SliderAttribute.Kind.Position, 0.5f),
          Tooltip("Положение при прицеливании. X = 0 — ровно по центру. Y — опустите так, чтобы мушка была в центре экрана")]
         public Vector3 aimPosition = new Vector3(0f, -0.055f, 0.35f);
 

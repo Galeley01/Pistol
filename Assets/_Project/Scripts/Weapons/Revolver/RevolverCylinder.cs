@@ -16,8 +16,9 @@ namespace Pistol.Weapons.Revolver
     //
     // Why the script rotates the cylinder instead of the animation: the Fire clip rotates it 0 -> -60 degrees
     // and then returns to 0. With an empty cylinder that's invisible (it's symmetric), but with rounds
-    // they would "jump back". So the script keeps the accumulated angle (chamber x 60 degrees) itself
-    // and takes only the spin from the animation (Spin).
+    // they would "jump back". So the script keeps the accumulated angle (chamber x 60 degrees) itself.
+    // The open-cylinder spin is also done here (StartSpin): a whole number of chambers, slowing down
+    // like a cylinder left to friction; the chamber under the hammer changes by that number at the end.
     [DefaultExecutionOrder(100)]
     public class RevolverCylinder : MonoBehaviour
     {
@@ -62,13 +63,18 @@ namespace Pistol.Weapons.Revolver
         readonly GameObject[] liveViews = new GameObject[CylinderModel.Count];
         readonly GameObject[] spentViews = new GameObject[CylinderModel.Count];
 
-        Animator animator;
         float indexAngle, angleFrom, angleTo, turnTime, turnDuration;
+
+        // Spin: from spinAngle0 the cylinder goes spinStart -> spinEnd chambers in spinDuration, slowing down evenly
+        bool spinning;
+        float spinAngle0, spinStart, spinTime, spinDuration;
+        int spinEnd;
+
+        [ShowNativeProperty] public bool IsSpinning => spinning;
 
         void Awake()
         {
             if (ammoType == null) ammoType = AmmoType.CreateDefault();
-            animator = GetComponent<Animator>();
             ReadStepAngle();
 
             model = new CylinderModel();
@@ -194,11 +200,65 @@ namespace Pistol.Weapons.Revolver
         // The hammer fell
         public bool TryFire(out AmmoType firedAmmo, bool keepRound = false) => model.TryFire(out firedAmmo, keepRound);
 
+        // Spins the cylinder by a whole number of chambers in duration seconds: fastest at the start, then it slows
+        // down evenly (friction) and stops on a chamber. The chamber under the hammer changes when it stops
+        public void StartSpin(int steps, float duration)
+        {
+            if (spinning) EndSpin();
+            if (turnTime < turnDuration) { turnTime = turnDuration; indexAngle = angleTo = Mathf.Repeat(angleTo, 360f); }
+            spinning = true;
+            spinAngle0 = indexAngle;
+            spinStart = 0f;
+            spinEnd = Mathf.Max(steps, 0);
+            spinTime = 0f;
+            spinDuration = Mathf.Max(duration, 0.01f);
+        }
+
+        // The spin is stopped early (the crane is closing): it catches on the next chamber within about the given time
+        public void BrakeSpin(float time)
+        {
+            if (!spinning) return;
+            float now = SpinSteps();
+            int stopAt = Mathf.Min(spinEnd, Mathf.CeilToInt(now - 0.001f));
+            spinStart = now;
+            spinEnd = Mathf.Max(stopAt, 0);
+            spinTime = 0f;
+            // A full chamber left takes the whole time, less of it — proportionally less
+            spinDuration = Mathf.Max(time * Mathf.Clamp01(spinEnd - now), 0.01f);
+        }
+
+        // Put away mid-spin: stop on the chamber it was going to
+        public void FinishSpinNow()
+        {
+            if (spinning) EndSpin();
+        }
+
+        // Chambers travelled so far: constant deceleration, so the angle grows as 1 - (1 - t)^2
+        float SpinSteps()
+        {
+            float t = Mathf.Clamp01(spinTime / spinDuration);
+            return Mathf.Lerp(spinStart, spinEnd, 1f - (1f - t) * (1f - t));
+        }
+
+        void EndSpin()
+        {
+            spinning = false;
+            model.Advance(spinEnd);
+            indexAngle = angleFrom = angleTo = Mathf.Repeat(spinAngle0 + stepAngle * spinEnd, 360f);
+            turnTime = turnDuration;
+        }
+
         void LateUpdate()
         {
             if (cylinder == null) return;
 
-            if (turnTime < turnDuration)
+            if (spinning)
+            {
+                spinTime += Time.deltaTime;
+                indexAngle = spinAngle0 + stepAngle * SpinSteps();
+                if (spinTime >= spinDuration) EndSpin();
+            }
+            else if (turnTime < turnDuration)
             {
                 turnTime += Time.deltaTime;
                 float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(turnTime / turnDuration));
@@ -210,12 +270,8 @@ namespace Pistol.Weapons.Revolver
                 }
             }
 
-            // Take only the open-cylinder spin from the animation; the Fire clip rotation is replaced by our own angle
-            float spinAngle = 0f;
-            if (animator != null && animator.GetCurrentAnimatorStateInfo(0).shortNameHash == RevolverAnimatorIds.Hash.SpinState)
-                spinAngle = Mathf.DeltaAngle(0f, cylinder.localEulerAngles.z);
-
-            cylinder.localRotation = Quaternion.Euler(0f, 0f, indexAngle + spinAngle);
+            // Our own angle replaces whatever the clips write to the cylinder
+            cylinder.localRotation = Quaternion.Euler(0f, 0f, indexAngle);
             ApplyEjector();
         }
 

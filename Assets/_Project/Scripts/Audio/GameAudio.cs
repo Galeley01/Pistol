@@ -26,7 +26,13 @@ namespace Pistol.Audio
             public Transform Follow;
             public float StartTime;
             public float End = -1f, Fade, Volume;   // cut at End (clip seconds) after fading out for Fade
+            public float StopAt = -1f;               // or stop at this Time.time, fading out for Fade (sounds played for a duration)
+            public float LoopStart, LoopEnd = -1f;   // a sound played for a duration repeats only this part of the clip, sec
+            public float PlayedAt, PitchFrom, PitchTo;   // and slides its pitch from -> to by the end
+            public int Id;
         }
+
+        int nextId;
 
         readonly List<Voice> pool = new List<Voice>();
 
@@ -95,14 +101,50 @@ namespace Pistol.Audio
             PlayVoice(sound, follow.position, follow, volumeScale, startAt);
         }
 
-        void PlayVoice(SoundEvent sound, Vector3 position, Transform follow, float volumeScale, float startAt,
+        // Plays the event on the object for exactly `duration` seconds: it fades out by the end (the event's End Fade)
+        // and, if the clip is shorter, repeats the part between the event's Start Time and End Time (e.g. a spinning
+        // cylinder). endPitch: the pitch slides to this share by the end (< 1 = slowing down). Returns an id for Stop; 0 = nothing played
+        public int PlayFor(SoundEvent sound, Transform follow, float duration, float volumeScale = 1f, float endPitch = 1f)
+        {
+            if (follow == null || duration <= 0f) return 0;
+            var voice = PlayVoice(sound, follow.position, follow, volumeScale, 0f, useEnd: false);
+            if (voice == null) return 0;
+            voice.Source.loop = true;
+            voice.LoopStart = sound.startTime;
+            voice.LoopEnd = sound.endTime > sound.startTime ? sound.endTime : -1f;
+            voice.Fade = Mathf.Min(voice.Fade, duration);
+            voice.PlayedAt = Time.time;
+            voice.StopAt = Time.time + duration;
+            voice.PitchFrom = voice.Source.pitch;
+            voice.PitchTo = voice.Source.pitch * Mathf.Max(endPitch, 0.1f);
+            return voice.Id;
+        }
+
+        // Ends a sound from PlayFor sooner: it fades out over fade seconds from now
+        public void Stop(int id, float fade)
+        {
+            if (id == 0) return;
+            foreach (var v in pool)
+            {
+                if (v.Id != id || v.StopAt < 0f) continue;
+                float at = Time.time + Mathf.Max(fade, 0.001f);
+                if (at < v.StopAt) { v.StopAt = at; v.Fade = Mathf.Max(fade, 0.001f); v.Volume = v.Source.volume; }
+                return;
+            }
+        }
+
+        Voice PlayVoice(SoundEvent sound, Vector3 position, Transform follow, float volumeScale, float startAt,
                        float pitchScale = 1f, float delay = 0f, bool useEnd = true, float lowPass = FullRange)
         {
-            if (sound == null) return;
+            if (sound == null) return null;
             var clip = sound.PickClip();
-            if (clip == null) return;
+            if (clip == null) return null;
 
             var voice = Take();
+            voice.Id = ++nextId;
+            voice.StopAt = -1f;
+            voice.LoopEnd = -1f;
+            voice.Source.loop = false;
             voice.Follow = follow;
             voice.StartTime = Time.unscaledTime;
             voice.Source.transform.position = position;
@@ -118,6 +160,7 @@ namespace Pistol.Audio
             if (delay > 0f) voice.Source.PlayDelayed(delay);
             else voice.Source.Play();
             if (debug != null && debug.SoundPlays) Debug.Log($"GameAudio: {sound.name} ({clip.name})", this);
+            return voice;
         }
 
         // A free voice, or the one that has been playing the longest
@@ -143,6 +186,19 @@ namespace Pistol.Audio
                     float t = v.Source.time;
                     if (t >= v.End) { v.Source.Stop(); v.End = -1f; }
                     else if (t > v.End - v.Fade) v.Source.volume = v.Volume * (v.End - t) / v.Fade;
+                }
+                // A sound played for a duration: fade out and stop at its time
+                if (v.StopAt > 0f && v.Source.isPlaying)
+                {
+                    float left = v.StopAt - Time.time;
+                    if (left <= 0f) { v.Source.Stop(); v.Source.loop = false; v.StopAt = v.LoopEnd = -1f; }
+                    else
+                    {
+                        if (left < v.Fade) v.Source.volume = v.Volume * left / v.Fade;
+                        float length = v.StopAt - v.PlayedAt;
+                        v.Source.pitch = Mathf.Lerp(v.PitchFrom, v.PitchTo, length > 0f ? 1f - left / length : 1f);
+                        if (v.LoopEnd > 0f && v.Source.time >= v.LoopEnd) v.Source.time = v.LoopStart;   // skip the quiet tail of the clip
+                    }
                 }
                 if (v.Follow == null) continue;
                 if (!v.Source.isPlaying) { v.Follow = null; continue; }

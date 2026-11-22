@@ -49,11 +49,40 @@ namespace Pistol.Arms
         Transform liveCamera;
         LiveFingers live;
         Transform rightTarget, leftTarget;   // children of the item's grip points: anatomical hand -> this skin's hand bone
+        Vector3 rightHandScale = Vector3.one, leftHandScale = Vector3.one;   // hand bone scales of the model
 
         public ArmsDefinition Definition => definition;
         [ShowNativeProperty] public string HoldingItem => grip != null ? grip.name : "—";
 
-        void Awake() => rigBuilder = GetComponent<RigBuilder>();
+        void Awake()
+        {
+            rigBuilder = GetComponent<RigBuilder>();
+            if (right.hand != null) rightHandScale = right.hand.localScale;
+            if (left.hand != null) leftHandScale = left.hand.localScale;
+            ApplyHandSize();   // before the IK binds its transforms
+        }
+
+        float HandScale => definition != null ? definition.handScale : 1f;
+
+        // Hand size from the ArmsDefinition: the hand bones are scaled (the fingers follow), the arm length stays.
+        // Every frame, so it can be tuned in Play and the animation never brings the model scale back
+        void ApplyHandSize()
+        {
+            float s = HandScale;
+            if (right.hand != null) right.hand.localScale = rightHandScale * s;
+            if (left.hand != null) left.hand.localScale = leftHandScale * s;
+            if (rightTarget != null) rightTarget.localPosition = TargetOffset(rightTarget.parent);
+            if (leftTarget != null) leftTarget.localPosition = TargetOffset(leftTarget.parent);
+        }
+
+        // A hand scaled around the wrist would pull the palm off the grip: the wrist moves so that the pivot
+        // (palm centre, anatomical hand axes) stays where it is with the model-sized hand
+        Vector3 TargetOffset(Transform gripPoint)
+        {
+            if (definition == null) return Vector3.zero;
+            Vector3 offset = (1f - HandScale) * definition.handScalePivot;
+            return gripPoint.InverseTransformVector(gripPoint.rotation * offset);
+        }
 
         // Holds the given item; null lets go
         public void Attach(HeldItem item)
@@ -76,6 +105,7 @@ namespace Pistol.Arms
 
             rightTarget = CreateTarget(rig.RightHandGrip, right, "ArmsTarget_R");
             leftTarget = CreateTarget(rig.LeftHandGrip, left, "ArmsTarget_L");
+            ApplyHandSize();
             Point(right.ik, rightTarget, rig.RightElbowHint);
             Point(left.ik, leftTarget, rig.LeftElbowHint);
 
@@ -117,6 +147,7 @@ namespace Pistol.Arms
         // Finger curls from the item's grip, after animation; then the live finger layer (debug) on top
         void LateUpdate()
         {
+            ApplyHandSize();
             if (grip != null)
             {
                 foreach (var j in joints)

@@ -42,6 +42,7 @@ namespace Pistol.Weapons
         CameraEffects cameraEffects;
         ScreenEffectsRequest effectsRequest;
         float aimT, aimArc;          // smoothed aim (0..1) and the arc to the face (0 at the ends, 1 halfway)
+        float busy, hipOffsetT = 1f; // 0..1: the item can't aim (revolver cylinder open, loading); how much of the hip offset is on
 
         // Default front sight above the muzzle when ItemRig has no Front Sight
         const float DefaultFrontSightHeight = 0.012f;
@@ -65,6 +66,8 @@ namespace Pistol.Weapons
             ReleaseEffects();
 
             aim = aimT = aimArc = 0f;
+            busy = 0f;
+            hipOffsetT = 1f;
             baseFov = -1f;   // read again from the next camera
             cam = null;
             cameraMotion = null;
@@ -88,6 +91,8 @@ namespace Pistol.Weapons
             // Hip pose: the holder's rest pose (where the weapon sits in the prefab/scene), or the one from the profile.
             // Taken from the frame, not from the transform: the transform already carries last frame's composed pose.
             Vector3 hip = profile.useScenePosition ? frame.BasePosition : profile.hipPosition;
+            // The hip offset: its own while the item can't aim (cylinder open, loading); aiming goes to the aim pose
+            hip += Vector3.Lerp(profile.openHipOffset, profile.hipOffset, hipOffsetT);
             // The path to the face is an arc from below with a roll halfway, not a straight line
             frame.BasePosition = Vector3.Lerp(hip, profile.aimPosition, aimT) + Vector3.down * (profile.transitionDip * aimArc);
             frame.BaseRotation = Quaternion.Euler(0f, 0f, profile.transitionRoll * aimArc);
@@ -101,6 +106,8 @@ namespace Pistol.Weapons
 
             bool canAim = held == null || held.CanAim;   // e.g. not with the revolver cylinder open
             bool want = (forceAim || (context != null && context.AimHeld)) && canAim;
+            busy = Mathf.MoveTowards(busy, canAim ? 0f : 1f, Time.deltaTime / Mathf.Max(profile.hipOffsetBlendTime, 0.01f));
+            hipOffsetT = 1f - Mathf.SmoothStep(0f, 1f, busy);
 
             // The more exhausted the character, the slower the weapon comes up to the face
             float fatigue = Fatigue();

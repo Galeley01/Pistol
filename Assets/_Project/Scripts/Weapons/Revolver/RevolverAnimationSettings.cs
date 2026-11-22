@@ -41,14 +41,12 @@ namespace Pistol.Weapons.Revolver
         [BoxGroup("Откидывание и закрытие"), Tooltip("Отскок при откидывании, градусы")] public float openOvershoot = 6f;
         [BoxGroup("Откидывание и закрытие"), MinValue(0.1f)] public float closeDuration = 0.30f;
 
-        [BoxGroup("Раскрутка барабана"), MinValue(1)] public int spinTurns = 2;
-        [BoxGroup("Раскрутка барабана"), MinValue(0.2f)] public float spinDuration = 1.2f;
+        // The cylinder spin is not a clip anymore: RevolverSpin + CylinderSpinProfile (random number of chambers, palm, sound)
 
         [BoxGroup("Скорость анимаций"), Range(0.25f, 3f), Tooltip("Множитель скорости, применяется в игре без пересоздания анимаций")]
         public float fireSpeed = 1f;
         [BoxGroup("Скорость анимаций"), Range(0.25f, 3f)] public float openSpeed = 1f;
         [BoxGroup("Скорость анимаций"), Range(0.25f, 3f)] public float closeSpeed = 1f;
-        [BoxGroup("Скорость анимаций"), Range(0.25f, 3f)] public float spinSpeed = 1f;
 
         // Where in the close clip the crane latches (share of closeDuration): the OnCylinderClosed event
         public const float CloseLatchFraction = 0.57f;
@@ -101,7 +99,6 @@ namespace Pistol.Weapons.Revolver
         {
             EnsureFolder(folder);
             float drop = fireCockTime + hammerDropTime;
-            float spinAngle = Mathf.Sign(cylinderStep) * 360f * spinTurns;
             var made = new List<string>();
 
             var idle = Clip("Revolver_Idle", overwrite, made, c =>
@@ -135,13 +132,10 @@ namespace Pistol.Weapons.Revolver
                 Rot(c, TRIGGER, 'x', 1 / 60f, K(0, 0)); Rot(c, HAMMER, 'x', 1 / 60f, K(0, 0));
             });
 
+            // The Spin state is no longer entered (RevolverSpin turns the cylinder); the clip only holds the crane open
             var spin = Clip("Revolver_Spin", overwrite, made, c =>
             {
-                float d = spinDuration;
-                Rot(c, CRANE, 'z', d, K(0, craneOpen));
-                Rot(c, CYLINDER, 'z', d, new Key(0, 0), new Key(d * 0.125f, spinAngle * 0.28f),
-                                         new Key(d * 0.46f, spinAngle * 0.78f), new Key(d, spinAngle));
-                Event(c, 0.02f, nameof(RevolverFire.OnSpinStart));
+                Rot(c, CRANE, 'z', 1 / 60f, K(0, craneOpen)); Rot(c, CYLINDER, 'z', 1 / 60f, K(0, 0));
             });
 
             var close = Clip("Revolver_Close", overwrite, made, c =>

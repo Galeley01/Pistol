@@ -14,6 +14,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   useScenePosition: 1
   hipPosition: {x: 0.06, y: -0.120000005, z: 0.3}
+  hipOffset: {x: 0, y: 0, z: -0.1}
+  openHipOffset: {x: 0, y: 0, z: -0.1}
+  hipOffsetBlendTime: 0.3
   aimPosition: {x: -0, y: -0.055, z: 0.35000002}
   aimDistance: 0.36
   aimInTime: 0.24
