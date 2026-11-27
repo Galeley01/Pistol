@@ -1,0 +1,4 @@
+# Keep vendored plugin source out of code search. The folders stay in git.
+# Unity still compiles them. A file here can be opened by its path.
+Assets/Plugins/SteamAudio/
+Assets/ThirdParty/NaughtyAttributes/
