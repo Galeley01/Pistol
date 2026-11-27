@@ -132,7 +132,7 @@ GameObject:
   - component: {fileID: 15792493}
   - component: {fileID: 15792492}
   m_Layer: 0
-  m_Name: Plane
+  m_Name: Floor
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -901,7 +901,7 @@ GameObject:
   - component: {fileID: 1209350702}
   - component: {fileID: 1209350701}
   m_Layer: 0
-  m_Name: Cube (3)
+  m_Name: Wall Left Far
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -1210,7 +1210,7 @@ GameObject:
   - component: {fileID: 1260221256}
   - component: {fileID: 1260221255}
   m_Layer: 0
-  m_Name: Cube (1)
+  m_Name: Wall Left
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -1318,7 +1318,7 @@ GameObject:
   - component: {fileID: 1286572770}
   - component: {fileID: 1286572769}
   m_Layer: 0
-  m_Name: Cube
+  m_Name: Block Old
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -1431,7 +1431,7 @@ GameObject:
   - component: {fileID: 1399252197}
   - component: {fileID: 1399252196}
   m_Layer: 0
-  m_Name: Cube (2)
+  m_Name: Platform
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

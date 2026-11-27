@@ -7,8 +7,9 @@ using Pistol.PostFx;
 
 namespace Pistol.EditorTools
 {
-    // Puts concrete on the white blocks of the range (the walls, the platform and the box: scene objects named
-    // "Cube..."), with Unity's Standard shader and the "cement arcing pattern" set (colour, normal, ambient occlusion).
+    // Puts concrete on the white blocks of the range (Wall Left, Wall Left Far, Platform, Block Old;
+    // older scenes still use names starting with "Cube"), with Unity's Standard shader and the
+    // "cement arcing pattern" set (colour, normal, ambient occlusion).
     // The blocks are stretched cubes, so each gets its own copy of the cube mesh with UVs in metres (box mapping
     // by the block's size): the texture keeps its real size on every face, nothing is stretched. The lightmap UVs
     // of the cube are kept. Meshes are saved in Environment/Meshes/RangeBlock_<name>.asset; run the menu again after
@@ -39,7 +40,7 @@ namespace Pistol.EditorTools
             foreach (var root in EditorSceneManager.GetActiveScene().GetRootGameObjects())
                 foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true))
                 {
-                    if (!r.gameObject.name.StartsWith("Cube")) continue;
+                    if (!IsRangeBlock(r.gameObject.name)) continue;
                     if (r.sharedMaterial != defaultMaterial && r.sharedMaterial != material) continue;
                     var filter = r.GetComponent<MeshFilter>();
                     if (filter == null) continue;
@@ -61,6 +62,13 @@ namespace Pistol.EditorTools
             EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
             Debug.Log($"Concrete on {blocks.Count} blocks (Standard shader, UVs in metres). Key 4 turns them white again. " +
                       "Save the scene and re-bake the light (Pistol > Bake Lighting).");
+        }
+
+        // The stretched range blocks. Floor is a plane and is not one of them. "Cube..." remains for older scenes.
+        static bool IsRangeBlock(string name)
+        {
+            if (name.StartsWith("Cube")) return true;
+            return name == "Wall Left" || name == "Wall Left Far" || name == "Platform" || name == "Block Old";
         }
 
         // Standard, not metal (concrete), smoothness from the material, the texture repeat every TileSize metres

@@ -5,10 +5,10 @@ using UnityEngine;
 
 namespace Pistol.EditorTools
 {
-    // Props for the range: a concrete box (next to the old white "Cube", same size and place), a T-wall barrier and a car.
+    // Props for the range: a concrete box (next to the old white "Block Old" cube, same size and place), a T-wall barrier and a car.
     // For each one: texture and model import settings, materials on the built-in Standard shaders, a prefab with a
     // mesh collider on every part, and one instance in the scene (only if the scene has none with that name yet,
-    // so moved props stay where they are). The old Cube is switched off when the new box is placed; toggle the two
+    // so moved props stay where they are). Block Old (earlier name: Cube) is switched off when the new box is placed; toggle the two
     // in the Hierarchy to compare. Sizes are measured from the imported meshes and scaled to the sizes below.
     // The car gets its damage set-up (metal surfaces, glass panes, probe lighting) while its prefab is built: CarDamageSetup.
     // Menu: Pistol > Add Range Props. Save the scene afterwards, then bake (Pistol > Bake Lighting).
@@ -27,7 +27,7 @@ namespace Pistol.EditorTools
         {
             if (Application.isPlaying) { Debug.LogWarning("Add props outside Play Mode."); return; }
 
-            var oldCube = EditorAssets.FindRoot("Cube");
+            var oldCube = EditorAssets.FindRoot("Block Old") ?? EditorAssets.FindRoot("Cube");
             var cubeMaterial = oldCube != null && oldCube.TryGetComponent<Collider>(out var c) ? c.sharedMaterial : null;
 
             var box = BuildBox(cubeMaterial);
@@ -48,7 +48,7 @@ namespace Pistol.EditorTools
             Place(car, "Car", new Vector3(origin.x + 4f, 0f, origin.z + 4f));
 
             EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
-            Debug.Log("Range props: Box (old Cube switched off), TWall and Car are in the scene. Save the scene and re-bake the light.");
+            Debug.Log("Range props: Box (Block Old switched off), TWall and Car are in the scene. Save the scene and re-bake the light.");
         }
 
         // ---------- Props ----------
